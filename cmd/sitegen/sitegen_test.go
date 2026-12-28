@@ -63,13 +63,13 @@ func TestValidRowRenders(t *testing.T) {
 	index, _ := build(t, header+validRow)
 	for _, want := range []string{
 		"<table id=\"mappings\">",
-		"<td class=\"mono\">github.com/example/hashset</td>",
-		`<a href="https://www.nuget.org/packages/nugetgo.github.com.example.hashset">nugetgo.github.com.example.hashset</a>`,
-		`<a href="https://github.com/example/hashset-cs">https://github.com/example/hashset-cs</a>`,
+		"<td class=\"mono\">github<wbr>.com/<wbr>example/<wbr>hashset</td>",
+		`<a href="https://www.nuget.org/packages/nugetgo.github.com.example.hashset">nugetgo<wbr>.github<wbr>.com<wbr>.example<wbr>.hashset</a>`,
+		`<a href="https://github.com/example/hashset-cs">example/<wbr>hashset-cs</a>`,
 		`<tr class="row-community">`,
-		"<td>2026-09-30</td>",
-		"<td>example</td>",
-		"1 mapping<",
+		"dotnet add package nugetgo.",
+		"https://github.com/ritchiecarroll/go2cs/issues/new/choose",
+		"1 package<",
 	} {
 		if !strings.Contains(index, want) {
 			t.Errorf("rendered page lacks %q", want)
@@ -122,7 +122,7 @@ func TestHostileRowIsEscaped(t *testing.T) {
 	if !strings.Contains(page, `href="#ZgotmplZ"`) {
 		t.Error("javascript: source-repo was not neutralised in the href")
 	}
-	if !strings.Contains(page, "&lt;script&gt;alert(&#34;x&#34;)&lt;/script&gt;") {
+	if !strings.Contains(page, "&lt;script&gt;alert(&#34;x&#34;)&lt;/<wbr>script&gt;") {
 		t.Error("escaped script text missing from the module-path cell")
 	}
 

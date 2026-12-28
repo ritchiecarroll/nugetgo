@@ -6,11 +6,23 @@ import (
 	"encoding/base64"
 	"html/template"
 	"io"
+	"strings"
 )
+
+// breaks escapes text and lets a line break after each '/' and before each '.', so that a long module path or package ID
+// does not break inside a word. The breaks are markup, so copied text and the filter see none of them.
+func breaks(text string) template.HTML {
+	return template.HTML(strings.NewReplacer("/", "/<wbr>", ".", "<wbr>.").Replace(template.HTMLEscapeString(text)))
+}
+
+// repoName is owner/name of a repository on GitHub, and the whole URL of any other.
+func repoName(url string) string {
+	return strings.TrimPrefix(url, "https://github.com/")
+}
 
 // page is the site's only template. html/template escapes every value by context, so text taken
 // from mappings.txt cannot inject markup, script or unsafe URLs into the page.
-var page = template.Must(template.New("index").Parse(`<!doctype html>
+var page = template.Must(template.New("index").Funcs(template.FuncMap{"breaks": breaks, "repoName": repoName}).Parse(`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -23,43 +35,46 @@ var page = template.Must(template.New("index").Parse(`<!doctype html>
 <body>
 <main>
 <h1><a href="https://go2cs.net"><img src="https://go2cs.net/images/go2cs-small.png" height="35" align="absmiddle" alt="go2cs logo"></a> nugetgo</h1>
-<blockquote class="repo"><p>The registry lives on GitHub at <a href="https://github.com/ritchiecarroll/nugetgo">ritchiecarroll/nugetgo</a>. To add or change a mapping, open a pull request there; <a href="https://github.com/ritchiecarroll/nugetgo/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> says how.</p></blockquote>
-<p>nugetgo maps Go module paths to the NuGet packages that hold their <a href="https://github.com/ritchiecarroll/go2cs">go2cs</a> C# conversions, so a converted program can reference a dependency as a package instead of converting it again. go2cs reads this registry when it converts with <code>-recurse=nuget</code>: a dependency listed here becomes a reference to its package instead of a fresh conversion. This page is generated from the registry's data file, <a href="v1/mappings.txt">v1/mappings.txt</a>, which is the single source of truth.</p>
-<p>The NuGet package ID of a converted module is <code>nugetgo.</code> followed by its dotted module path, whoever publishes it, the module's own author included: <code>github.com/example/widget/v2</code> maps to <code>nugetgo.github.com.example.widget.v2</code>, or to a hash-shortened alternate when that ID cannot be used. A module conversion does not take the <code>go.</code> prefix, which go2cs uses for the converted Go standard library. A mapping's status, not its ID, says whether the conversion comes from the module's own org.</p>
+<p class="lead">Go modules as NuGet packages, converted to C# by <a href="https://go2cs.net">go2cs</a>.</p>
+<p>Add one to a .NET project with its package name from the table:</p>
+<pre><code>dotnet add package nugetgo.github.com.google.uuid</code></pre>
+<p>The source repository of each package has an example, and the results of the module's own Go tests. When you convert a Go program of your own with <code>go2cs -recurse=nuget</code>, it uses these packages by itself.</p>
 {{if .Rows}}
 <div class="controls" id="controls" hidden>
-<input id="filter" type="search" placeholder="Filter mappings" aria-label="Filter mappings" autocomplete="off" spellcheck="false">
+<input id="filter" type="search" placeholder="Filter packages" aria-label="Filter packages" autocomplete="off" spellcheck="false">
 </div>
-<p class="count">{{if eq (len .Rows) 1}}1 mapping{{else}}{{len .Rows}} mappings{{end}}</p>
+<p class="count">{{if eq (len .Rows) 1}}1 package{{else}}{{len .Rows}} packages{{end}}</p>
+<p class="legend"><b class="status-community">community</b>: converted by the go2cs project or another third party, not by the module's authors. <b class="status-canonical">canonical</b>: published by the module's own organization.</p>
 <div class="scroll">
 <table id="mappings">
 <thead>
 <tr>
-<th scope="col"><button type="button" data-col="0">Module path</button></th>
+<th scope="col"><button type="button" data-col="0">Go module</button></th>
 <th scope="col"><button type="button" data-col="1">NuGet package</button></th>
 <th scope="col"><button type="button" data-col="2">Status</button></th>
 <th scope="col"><button type="button" data-col="3">Source repository</button></th>
-<th scope="col"><button type="button" data-col="4">Registered</button></th>
-<th scope="col"><button type="button" data-col="5">Contact</button></th>
 </tr>
 </thead>
 <tbody>
 {{range .Rows}}<tr class="row-{{.Status}}">
-<td class="mono">{{.ModulePath}}</td>
-<td class="mono"><a href="https://www.nuget.org/packages/{{.NuGetID}}">{{.NuGetID}}</a></td>
+<td class="mono">{{breaks .ModulePath}}</td>
+<td class="mono"><a href="https://www.nuget.org/packages/{{.NuGetID}}">{{breaks .NuGetID}}</a></td>
 <td><span class="status">{{.Status}}</span></td>
-<td class="mono"><a href="{{.SourceRepo}}">{{.SourceRepo}}</a></td>
-<td>{{.Registered}}</td>
-<td>{{.Contact}}</td>
+<td class="mono"><a href="{{.SourceRepo}}">{{breaks (repoName .SourceRepo)}}</a></td>
 </tr>
 {{end}}</tbody>
 </table>
 </div>
-<p class="empty" id="nomatch" hidden>No mappings match the filter.</p>
+<p class="empty" id="nomatch" hidden>No packages match the filter.</p>
 {{else}}
 <p class="empty">No mappings are registered yet.</p>
 {{end}}
-<p class="foot">Data: CC0-1.0. To add or change a mapping, see <a href="https://github.com/ritchiecarroll/nugetgo/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
+<h2>If something does not work</h2>
+<p>Open an issue at <a href="https://github.com/ritchiecarroll/go2cs/issues/new/choose">go2cs</a>, with a small program, what it prints, and what the Go original prints. <a href="https://go2cs.net/KnownIssues.html">Known issues</a> lists what is known, with ways around it.</p>
+<h2>About this registry</h2>
+<p>nugetgo maps Go module paths to the NuGet packages that hold their C# conversions. go2cs reads it when it converts with <code>-recurse=nuget</code>: a dependency listed here becomes a reference to its package instead of a fresh conversion. This page is generated from <a href="v1/mappings.txt">v1/mappings.txt</a>, which is the single source of truth and also names the date and the contact of each row.</p>
+<p>A package ID is <code>nugetgo.</code> followed by the dotted module path, whoever publishes it: <code>github.com/example/widget/v2</code> becomes <code>nugetgo.github.com.example.widget.v2</code>, or a hash-shortened form where that ID cannot be used. The <code>go.</code> prefix is the converted Go standard library's.</p>
+<p>To add or change a mapping, open a pull request at <a href="https://github.com/ritchiecarroll/nugetgo">ritchiecarroll/nugetgo</a>; <a href="https://github.com/ritchiecarroll/nugetgo/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> says how. Data: CC0-1.0.</p>
 </main>
 {{if .Rows}}<script>{{.Script}}</script>{{end}}
 </body>
@@ -114,7 +129,7 @@ a { color: var(--link); }
   border: 1px solid var(--border);
   border-radius: 6px;
 }
-.count, .foot { color: var(--muted); font-size: 0.875rem; }
+.count { color: var(--muted); font-size: 0.875rem; }
 .scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; }
 table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
 th, td { padding: 0.5rem 0.75rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
@@ -131,19 +146,26 @@ th button {
 }
 th[aria-sort="ascending"] button::after { content: " \25B2"; }
 th[aria-sort="descending"] button::after { content: " \25BC"; }
-.mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; word-break: break-all; }
+.mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: break-word; }
 .status { font-weight: 600; }
 .row-canonical .status { color: var(--canonical); }
 .row-community .status { color: var(--community); }
 .row-withdrawn .status { color: var(--withdrawn); }
 .row-withdrawn td { color: var(--muted); }
-blockquote.repo {
+.lead { font-size: 1.125rem; }
+.legend { font-size: 0.875rem; }
+.status-canonical { color: var(--canonical); }
+.status-community { color: var(--community); }
+pre {
   margin: 0 0 1rem;
-  padding: 0 1em;
-  color: var(--muted);
-  border-left: 0.25em solid var(--border);
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  background: var(--head);
+  border: 1px solid var(--border);
+  border-radius: 6px;
 }
-blockquote.repo p { margin: 0; }
+code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.9em; }
+h2 { margin: 2rem 0 0.5rem; font-size: 1.25rem; }
 .empty { padding: 1rem; border: 1px dashed var(--border); border-radius: 6px; color: var(--muted); }
 `
 
